@@ -1,0 +1,33 @@
+.footer-wrapper {
+  background-color: var(--bg-nav);
+  border-top: 1px solid var(--border-color);
+  margin-top: auto;
+}
+
+.footer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.footer-brand,
+.footer-author {
+  font-weight: 600;
+}
+
+.footer-accent {
+  color: var(--accent);
+}
+
+@media (max-width: 520px) {
+  .footer {
+    flex-direction: column;
+    text-align: center;
+  }
+}

@@ -1,0 +1,30 @@
+import mongoose from 'mongoose';
+
+const photoSchema = new mongoose.Schema(
+  {
+    imageData: {
+      type: Buffer,
+      required: true,
+    },
+    contentType: {
+      type: String,
+      required: true,
+      default: 'image/jpeg',
+    },
+    photoDate: {
+      type: String,
+      required: true,
+    },
+    caption: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+  },
+  {
+    timestamps: true,
+  },
+);
+
+export const Photo =
+  mongoose.models.Photo || mongoose.model('Photo', photoSchema);
