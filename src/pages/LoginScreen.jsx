@@ -42,6 +42,11 @@ export default function LoginScreen({
         return;
       }
 
+      if (response.status === 503) {
+        setError(t.errorNotConfigured);
+        return;
+      }
+
       if (!response.ok) {
         setError(t.errorServer);
         return;

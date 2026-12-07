@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import express from 'express';
@@ -7,7 +9,8 @@ import mongoose from 'mongoose';
 import multer from 'multer';
 import { Photo } from './models/Photo.js';
 
-dotenv.config();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, '../.env'), quiet: true });
 
 const app = express();
 const port = Number(process.env.PORT) || 5000;
@@ -152,16 +155,26 @@ function getRequestContext(req) {
   const rawGuestId = (req.get('x-guest-id') ?? '').trim();
   const validGuestId =
     rawGuestId.length >= 8 && rawGuestId.length <= 128 ? rawGuestId : '';
+  const guestHash = validGuestId ? sha256(validGuestId) : null;
+
+  const likerKey =
+    guestHash ||
+    (admin ? `admin:${sha256(admin.username)}` : null) ||
+    `ip:${sha256(req.ip || req.socket?.remoteAddress || 'anonymous')}`;
 
   return {
     isAdmin: Boolean(admin),
     adminUsername: admin?.username ?? null,
     hasInvalidAuthHeader: Boolean(bearerToken && !admin),
-    guestHash: validGuestId ? sha256(validGuestId) : null,
+    guestHash,
+    likerKey,
   };
 }
 
-function serializePhoto(doc, authContext = { isAdmin: false, guestHash: null }) {
+function serializePhoto(
+  doc,
+  authContext = { isAdmin: false, guestHash: null, likerKey: null },
+) {
   const id = doc._id.toString();
   const canDelete =
     authContext.isAdmin ||
@@ -170,13 +183,19 @@ function serializePhoto(doc, authContext = { isAdmin: false, guestHash: null }) 
         doc.ownerTokenHash &&
         doc.ownerTokenHash === authContext.guestHash,
     );
+  const liked = Boolean(
+    authContext.likerKey &&
+      Array.isArray(doc.likedBy) &&
+      doc.likedBy.includes(authContext.likerKey),
+  );
 
   return {
     id,
     imageUrl: `/api/photos/${id}/image`,
     photoDate: doc.photoDate,
     caption: doc.caption ?? '',
-    likes: doc.likes ?? 0,
+    likes: Math.max(0, doc.likes ?? 0),
+    liked,
     canDelete,
     createdAt: doc.createdAt,
   };
@@ -240,7 +259,7 @@ app.get('/api/photos', ensureDatabase, async (req, res, next) => {
   try {
     const authContext = getRequestContext(req);
     const docs = await Photo.find({ imageData: { $exists: true, $ne: null } })
-      .select('photoDate caption likes ownerTokenHash createdAt')
+      .select('photoDate caption likes likedBy ownerTokenHash createdAt')
       .sort({ photoDate: -1, createdAt: -1 });
     res.json(docs.map((doc) => serializePhoto(doc, authContext)));
   } catch (err) {
@@ -313,15 +332,44 @@ app.post('/api/photos/:id/like', ensureDatabase, async (req, res, next) => {
     }
 
     const authContext = getRequestContext(req);
-    const updated = await Photo.findByIdAndUpdate(
-      id,
-      { $inc: { likes: 1 } },
-      { new: true },
-    ).select('photoDate caption likes ownerTokenHash createdAt');
+    const { likerKey } = authContext;
+    const projection = 'photoDate caption likes likedBy ownerTokenHash createdAt';
+
+    let updated = await Photo.findOneAndUpdate(
+      { _id: id, likedBy: likerKey },
+      {
+        $pull: { likedBy: likerKey },
+        $inc: { likes: -1 },
+      },
+      { returnDocument: 'after' },
+    ).select(projection);
+
+    if (!updated) {
+      updated = await Photo.findOneAndUpdate(
+        { _id: id, likedBy: { $ne: likerKey } },
+        {
+          $addToSet: { likedBy: likerKey },
+          $inc: { likes: 1 },
+        },
+        { returnDocument: 'after' },
+      ).select(projection);
+    }
+
+    if (!updated) {
+      updated = await Photo.findById(id).select(projection);
+    }
 
     if (!updated) {
       res.status(404).json({ error: 'Photo not found' });
       return;
+    }
+
+    if (updated.likes < 0) {
+      updated = await Photo.findByIdAndUpdate(
+        id,
+        { $set: { likes: 0 } },
+        { returnDocument: 'after' },
+      ).select(projection);
     }
 
     res.json(serializePhoto(updated, authContext));
@@ -365,6 +413,7 @@ app.delete('/api/photos/:id', ensureDatabase, async (req, res, next) => {
   }
 });
 
+// eslint-disable-next-line no-unused-vars
 app.use((err, _req, res, _next) => {
   const status = err instanceof multer.MulterError ? 400 : 500;
   res.status(status).json({ error: err.message || 'Server error' });

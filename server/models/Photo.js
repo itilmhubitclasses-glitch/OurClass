@@ -25,6 +25,10 @@ const photoSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    likedBy: {
+      type: [String],
+      default: [],
+    },
     ownerTokenHash: {
       type: String,
       default: '',

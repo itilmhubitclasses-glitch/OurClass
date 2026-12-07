@@ -35,6 +35,8 @@ export const translations = {
       loggingIn: 'Tekshirilmoqda...',
       errorEmpty: 'Login va parolni kiriting.',
       errorInvalid: "Login yoki parol noto'g'ri.",
+      errorNotConfigured:
+        "Admin login va paroli serverda (.env yoki Vercel Environment Variables) sozlanmagan.",
       errorServer: 'Server bilan bog\'lanib bo\'lmadi (npm run server va .env ni tekshiring).',
     },
     pages: {
@@ -130,6 +132,8 @@ export const translations = {
       loggingIn: 'Signing in...',
       errorEmpty: 'Please enter both login and password.',
       errorInvalid: 'Invalid login or password.',
+      errorNotConfigured:
+        'Admin credentials are not configured on the server (.env or Vercel Environment Variables).',
       errorServer: 'Could not reach the server (check npm run server and .env).',
     },
     pages: {
@@ -225,6 +229,8 @@ export const translations = {
       loggingIn: 'Проверка...',
       errorEmpty: 'Введите логин и пароль.',
       errorInvalid: 'Неверный логин или пароль.',
+      errorNotConfigured:
+        'Логин и пароль администратора не настроены на сервере (.env или Vercel Environment Variables).',
       errorServer: 'Не удалось подключиться к серверу (проверьте npm run server и .env).',
     },
     pages: {

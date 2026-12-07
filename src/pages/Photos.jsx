@@ -4,18 +4,6 @@ import { translations } from '../i18n/translations';
 import { API_BASE, getAuthHeaders } from '../utils/auth';
 import './Photos.css';
 
-const LIKED_STORAGE_KEY = 'ourschool-liked-photos';
-
-function loadLikedIds() {
-  try {
-    const raw = localStorage.getItem(LIKED_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
 function getTodayDate() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -99,7 +87,6 @@ export default function Photos({ language, auth }) {
   const [caption, setCaption] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [likingIds, setLikingIds] = useState([]);
-  const [likedIds, setLikedIds] = useState(loadLikedIds);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
 
@@ -223,19 +210,11 @@ export default function Photos({ language, auth }) {
       const updated = await response.json();
       setPhotos((prev) =>
         prev.map((item) =>
-          item.id === id ? { ...item, likes: updated.likes } : item,
+          item.id === id
+            ? { ...item, likes: updated.likes, liked: updated.liked }
+            : item,
         ),
       );
-      setLikedIds((prev) => {
-        if (prev.includes(id)) return prev;
-        const next = [...prev, id];
-        try {
-          localStorage.setItem(LIKED_STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // Ignore storage quota or privacy-mode errors
-        }
-        return next;
-      });
     } catch {
       setLoadError(t.errorLike);
     } finally {
@@ -389,9 +368,10 @@ export default function Photos({ language, auth }) {
                       <div className="photo-card-actions">
                         <button
                           type="button"
-                          className={`photo-like-btn${likedIds.includes(item.id) ? ' is-liked' : ''}`}
+                          className={`photo-like-btn${item.liked ? ' is-liked' : ''}`}
                           onClick={() => handleLike(item.id)}
                           disabled={likingIds.includes(item.id)}
+                          aria-pressed={Boolean(item.liked)}
                           aria-label={`${t.likeLabel} (${item.likes ?? 0})`}
                           title={t.likeLabel}
                         >

@@ -2,6 +2,7 @@ export const API_BASE = import.meta.env.VITE_API_URL?.replace(/\/$/, '') ?? '';
 
 const AUTH_STORAGE_KEY = 'ourschool-auth';
 const GUEST_ID_STORAGE_KEY = 'ourschool-guest-id';
+let fallbackGuestId = '';
 
 function createGuestId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -16,11 +17,15 @@ export function getOrCreateGuestId() {
     if (existing && existing.length >= 8) {
       return existing;
     }
-    const created = createGuestId();
+    const created = fallbackGuestId || createGuestId();
+    fallbackGuestId = created;
     localStorage.setItem(GUEST_ID_STORAGE_KEY, created);
     return created;
   } catch {
-    return '';
+    if (!fallbackGuestId) {
+      fallbackGuestId = createGuestId();
+    }
+    return fallbackGuestId;
   }
 }
 

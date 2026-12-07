@@ -18,5 +18,10 @@ export default defineConfig(({ mode }) => {
         '/api': backendTarget,
       },
     },
+    preview: {
+      proxy: {
+        '/api': backendTarget,
+      },
+    },
   };
 });
