@@ -77,7 +77,6 @@ const RAW_STUDENTS = [
   { file: 'photo_13_2026-12-06_19-39-21.jpg', firstName: 'Елена', lastName: 'Кандрашова' },
   { file: 'photo_14_2026-12-06_19-39-21.jpg', firstName: 'Фаррух', lastName: 'Хамдамов' },
   { file: 'photo_15_2026-12-06_19-39-21.jpg', firstName: 'Абдулазиз', lastName: 'Зокиров' },
-  { file: 'photo_16_2026-12-06_19-39-21.jpg', firstName: 'Анасхон', lastName: 'Абдуллаев' },
   { file: 'photo_17_2026-12-06_19-39-21.jpg', firstName: 'Акбарали', lastName: 'Абдуганиев' },
   { file: 'photo_18_2026-12-06_19-39-21.jpg', firstName: 'Мухаммадюсуф', lastName: 'Бахтияров' },
   { file: 'photo_19_2026-12-06_19-39-21.jpg', firstName: 'Мухаммадкодир', lastName: 'Журабаев' },
