@@ -204,6 +204,52 @@
   color: var(--accent);
 }
 
+.photo-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.photo-like-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 30px;
+  padding: 0 0.55rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.photo-like-btn:hover:not(:disabled) {
+  border-color: #f43f5e;
+  color: #f43f5e;
+}
+
+.photo-like-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.photo-like-btn.is-liked {
+  border-color: rgba(244, 63, 94, 0.5);
+  color: #f43f5e;
+}
+
+.photo-like-btn.is-liked svg {
+  fill: currentColor;
+}
+
+.photo-like-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
 .photo-delete-btn {
   display: inline-flex;
   align-items: center;

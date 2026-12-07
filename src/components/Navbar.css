@@ -127,7 +127,9 @@
   gap: 0.65rem;
 }
 
-.theme-toggle-btn {
+.theme-toggle-btn,
+.settings-link-btn,
+.logout-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -141,9 +143,20 @@
   transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
 }
 
-.theme-toggle-btn:hover {
+.theme-toggle-btn:hover,
+.settings-link-btn:hover,
+.settings-link-btn.is-active {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.settings-link-btn.is-active {
+  background-color: var(--accent-soft);
+}
+
+.logout-btn:hover {
+  border-color: #f87171;
+  color: #f87171;
 }
 
 .lang-switcher {

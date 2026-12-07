@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import dns from 'node:dns';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -68,16 +69,163 @@ async function ensureDatabase(_req, res, next) {
   }
 }
 
-function serializePhoto(doc) {
+function sha256(value) {
+  return crypto.createHash('sha256').update(String(value)).digest('hex');
+}
+
+function safeEqual(a, b) {
+  const bufA = crypto.createHash('sha256').update(String(a)).digest();
+  const bufB = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function getAdminConfig() {
+  const username = process.env.ADMIN_USERNAME?.trim() ?? '';
+  const password = process.env.ADMIN_PASSWORD ?? '';
+  if (!username || !password) {
+    return null;
+  }
+  const secret =
+    process.env.ADMIN_TOKEN_SECRET?.trim() ||
+    sha256(`${username}:${password}:ourschool-token-secret`);
+  return { username, password, secret };
+}
+
+function signAdminToken(username, secret) {
+  const payload = Buffer.from(
+    JSON.stringify({ role: 'admin', username, iat: Date.now() }),
+    'utf8',
+  ).toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', secret)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+function verifyAdminToken(token) {
+  const config = getAdminConfig();
+  if (!config || !token || typeof token !== 'string') {
+    return null;
+  }
+
+  const parts = token.split('.');
+  if (parts.length !== 2) {
+    return null;
+  }
+
+  const [payload, signature] = parts;
+  if (!payload || !signature) {
+    return null;
+  }
+
+  const expectedSignature = crypto
+    .createHmac('sha256', config.secret)
+    .update(payload)
+    .digest('base64url');
+
+  if (!safeEqual(signature, expectedSignature)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (
+      parsed?.role === 'admin' &&
+      typeof parsed?.username === 'string' &&
+      safeEqual(parsed.username, config.username)
+    ) {
+      return { username: config.username };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function getRequestContext(req) {
+  const authHeader = req.get('authorization') ?? '';
+  const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+  const bearerToken = bearerMatch?.[1]?.trim() ?? '';
+  const admin = bearerToken ? verifyAdminToken(bearerToken) : null;
+
+  const rawGuestId = (req.get('x-guest-id') ?? '').trim();
+  const validGuestId =
+    rawGuestId.length >= 8 && rawGuestId.length <= 128 ? rawGuestId : '';
+
+  return {
+    isAdmin: Boolean(admin),
+    adminUsername: admin?.username ?? null,
+    hasInvalidAuthHeader: Boolean(bearerToken && !admin),
+    guestHash: validGuestId ? sha256(validGuestId) : null,
+  };
+}
+
+function serializePhoto(doc, authContext = { isAdmin: false, guestHash: null }) {
   const id = doc._id.toString();
+  const canDelete =
+    authContext.isAdmin ||
+    Boolean(
+      authContext.guestHash &&
+        doc.ownerTokenHash &&
+        doc.ownerTokenHash === authContext.guestHash,
+    );
+
   return {
     id,
     imageUrl: `/api/photos/${id}/image`,
     photoDate: doc.photoDate,
     caption: doc.caption ?? '',
+    likes: doc.likes ?? 0,
+    canDelete,
     createdAt: doc.createdAt,
   };
 }
+
+app.post('/api/auth/login', (req, res) => {
+  const config = getAdminConfig();
+  if (!config) {
+    res.status(503).json({
+      error: 'Admin credentials are not configured on the server',
+    });
+    return;
+  }
+
+  const username = String(req.body?.username ?? '').trim();
+  const password = String(req.body?.password ?? '');
+
+  if (
+    !username ||
+    !password ||
+    !safeEqual(username, config.username) ||
+    !safeEqual(password, config.password)
+  ) {
+    res.status(401).json({ error: 'Invalid login or password' });
+    return;
+  }
+
+  const token = signAdminToken(config.username, config.secret);
+  res.json({
+    role: 'admin',
+    username: config.username,
+    token,
+  });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  const authContext = getRequestContext(req);
+  if (authContext.hasInvalidAuthHeader) {
+    res.status(401).json({ error: 'Invalid or expired admin session' });
+    return;
+  }
+
+  if (authContext.isAdmin) {
+    res.json({ role: 'admin', username: authContext.adminUsername });
+    return;
+  }
+
+  res.json({ role: 'guest' });
+});
 
 app.get('/api/health', async (_req, res) => {
   try {
@@ -88,12 +236,13 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-app.get('/api/photos', ensureDatabase, async (_req, res, next) => {
+app.get('/api/photos', ensureDatabase, async (req, res, next) => {
   try {
+    const authContext = getRequestContext(req);
     const docs = await Photo.find({ imageData: { $exists: true, $ne: null } })
-      .select('photoDate caption createdAt')
+      .select('photoDate caption likes ownerTokenHash createdAt')
       .sort({ photoDate: -1, createdAt: -1 });
-    res.json(docs.map(serializePhoto));
+    res.json(docs.map((doc) => serializePhoto(doc, authContext)));
   } catch (err) {
     next(err);
   }
@@ -138,20 +287,48 @@ app.post(
         return;
       }
 
+      const authContext = getRequestContext(req);
       const caption = String(req.body.caption ?? '').trim();
       const doc = await Photo.create({
         imageData: req.file.buffer,
         contentType: req.file.mimetype || 'image/jpeg',
         photoDate,
         caption,
+        ownerTokenHash: authContext.guestHash || '',
       });
 
-      res.status(201).json(serializePhoto(doc));
+      res.status(201).json(serializePhoto(doc, authContext));
     } catch (err) {
       next(err);
     }
   },
 );
+
+app.post('/api/photos/:id/like', ensureDatabase, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      res.status(400).json({ error: 'Invalid photo id' });
+      return;
+    }
+
+    const authContext = getRequestContext(req);
+    const updated = await Photo.findByIdAndUpdate(
+      id,
+      { $inc: { likes: 1 } },
+      { new: true },
+    ).select('photoDate caption likes ownerTokenHash createdAt');
+
+    if (!updated) {
+      res.status(404).json({ error: 'Photo not found' });
+      return;
+    }
+
+    res.json(serializePhoto(updated, authContext));
+  } catch (err) {
+    next(err);
+  }
+});
 
 app.delete('/api/photos/:id', ensureDatabase, async (req, res, next) => {
   try {
@@ -161,12 +338,27 @@ app.delete('/api/photos/:id', ensureDatabase, async (req, res, next) => {
       return;
     }
 
-    const deleted = await Photo.findByIdAndDelete(id);
-    if (!deleted) {
+    const authContext = getRequestContext(req);
+    const doc = await Photo.findById(id).select('ownerTokenHash');
+    if (!doc) {
       res.status(404).json({ error: 'Photo not found' });
       return;
     }
 
+    const canDelete =
+      authContext.isAdmin ||
+      Boolean(
+        authContext.guestHash &&
+          doc.ownerTokenHash &&
+          doc.ownerTokenHash === authContext.guestHash,
+      );
+
+    if (!canDelete) {
+      res.status(403).json({ error: 'Permission denied' });
+      return;
+    }
+
+    await doc.deleteOne();
     res.json({ ok: true });
   } catch (err) {
     next(err);

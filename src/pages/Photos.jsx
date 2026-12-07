@@ -1,9 +1,20 @@
 import { useEffect, useState } from 'react';
-import { FiCalendar, FiPlus, FiTrash2, FiX } from 'react-icons/fi';
+import { FiCalendar, FiHeart, FiPlus, FiTrash2, FiX } from 'react-icons/fi';
 import { translations } from '../i18n/translations';
+import { API_BASE, getAuthHeaders } from '../utils/auth';
 import './Photos.css';
 
-const API_BASE = import.meta.env.VITE_API_URL?.replace(/\/$/, '') ?? '';
+const LIKED_STORAGE_KEY = 'ourschool-liked-photos';
+
+function loadLikedIds() {
+  try {
+    const raw = localStorage.getItem(LIKED_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function getTodayDate() {
   return new Date().toISOString().slice(0, 10);
@@ -74,8 +85,10 @@ function resolveImageUrl(imageUrl) {
   return `${API_BASE}${imageUrl}`;
 }
 
-export default function Photos({ language }) {
+export default function Photos({ language, auth }) {
   const t = translations[language].pages.photos;
+  const authRole = auth?.role ?? 'guest';
+  const authToken = auth?.token ?? '';
   const [photos, setPhotos] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isBackendUnavailable, setIsBackendUnavailable] = useState(false);
@@ -85,6 +98,8 @@ export default function Photos({ language }) {
   const [date, setDate] = useState(getTodayDate);
   const [caption, setCaption] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [likingIds, setLikingIds] = useState([]);
+  const [likedIds, setLikedIds] = useState(loadLikedIds);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
 
@@ -93,7 +108,9 @@ export default function Photos({ language }) {
 
     async function fetchPhotos() {
       try {
-        const response = await fetch(`${API_BASE}/api/photos`);
+        const response = await fetch(`${API_BASE}/api/photos`, {
+          headers: getAuthHeaders({ role: authRole, token: authToken }),
+        });
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
@@ -118,7 +135,7 @@ export default function Photos({ language }) {
     return () => {
       ignore = true;
     };
-  }, [t.errorLoad]);
+  }, [t.errorLoad, authRole, authToken]);
 
   useEffect(() => {
     return () => {
@@ -169,6 +186,7 @@ export default function Photos({ language }) {
 
       const response = await fetch(`${API_BASE}/api/photos`, {
         method: 'POST',
+        headers: getAuthHeaders(auth),
         body: formData,
       });
 
@@ -188,11 +206,54 @@ export default function Photos({ language }) {
     }
   };
 
+  const handleLike = async (id) => {
+    if (likingIds.includes(id)) return;
+
+    setLikingIds((prev) => [...prev, id]);
+    setLoadError('');
+
+    try {
+      const response = await fetch(`${API_BASE}/api/photos/${id}/like`, {
+        method: 'POST',
+        headers: getAuthHeaders(auth),
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const updated = await response.json();
+      setPhotos((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, likes: updated.likes } : item,
+        ),
+      );
+      setLikedIds((prev) => {
+        if (prev.includes(id)) return prev;
+        const next = [...prev, id];
+        try {
+          localStorage.setItem(LIKED_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // Ignore storage quota or privacy-mode errors
+        }
+        return next;
+      });
+    } catch {
+      setLoadError(t.errorLike);
+    } finally {
+      setLikingIds((prev) => prev.filter((item) => item !== id));
+    }
+  };
+
   const handleDelete = async (id) => {
+    setLoadError('');
     try {
       const response = await fetch(`${API_BASE}/api/photos/${id}`, {
         method: 'DELETE',
+        headers: getAuthHeaders(auth),
       });
+      if (response.status === 403) {
+        setLoadError(t.errorForbidden);
+        return;
+      }
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
@@ -325,15 +386,31 @@ export default function Photos({ language }) {
                         <span>{item.photoDate}</span>
                       </span>
 
-                      <button
-                        type="button"
-                        className="photo-delete-btn"
-                        onClick={() => handleDelete(item.id)}
-                        aria-label={t.deleteLabel}
-                        title={t.deleteLabel}
-                      >
-                        <FiTrash2 size={15} />
-                      </button>
+                      <div className="photo-card-actions">
+                        <button
+                          type="button"
+                          className={`photo-like-btn${likedIds.includes(item.id) ? ' is-liked' : ''}`}
+                          onClick={() => handleLike(item.id)}
+                          disabled={likingIds.includes(item.id)}
+                          aria-label={`${t.likeLabel} (${item.likes ?? 0})`}
+                          title={t.likeLabel}
+                        >
+                          <FiHeart size={15} />
+                          <span>{item.likes ?? 0}</span>
+                        </button>
+
+                        {item.canDelete && (
+                          <button
+                            type="button"
+                            className="photo-delete-btn"
+                            onClick={() => handleDelete(item.id)}
+                            aria-label={t.deleteLabel}
+                            title={t.deleteLabel}
+                          >
+                            <FiTrash2 size={15} />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {item.caption && (

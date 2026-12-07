@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { FiMenu, FiMoon, FiSearch, FiSun, FiX } from 'react-icons/fi';
+import { FiLogOut, FiMenu, FiMoon, FiSearch, FiSettings, FiSun, FiX } from 'react-icons/fi';
 import { LANGUAGES, translations } from '../i18n/translations';
 import './Navbar.css';
 
@@ -18,6 +18,7 @@ export default function Navbar({
   onChangeLanguage,
   searchQuery,
   onSearchChange,
+  onLogout,
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -103,6 +104,31 @@ export default function Navbar({
                 </button>
               ))}
             </div>
+
+            <NavLink
+              to="/settings"
+              onClick={closeMenu}
+              className={({ isActive }) =>
+                `settings-link-btn ${isActive ? 'is-active' : ''}`
+              }
+              aria-label={t.settings}
+              title={t.settings}
+            >
+              <FiSettings size={18} />
+            </NavLink>
+
+            <button
+              type="button"
+              className="logout-btn"
+              onClick={() => {
+                closeMenu();
+                onLogout();
+              }}
+              aria-label={t.logout}
+              title={t.logout}
+            >
+              <FiLogOut size={18} />
+            </button>
           </div>
         </div>
       </nav>
